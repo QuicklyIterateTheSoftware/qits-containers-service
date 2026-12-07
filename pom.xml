@@ -102,7 +102,7 @@
              @Uncaused) that every row this service writes has to decide about — see ArchRulesTest —
              and its own datasource, persistence unit and Flyway lineage. Adding it later would be a
              flag day: a second store appears in the deployment spec and in every suite at once. -->
-        <qits.eventstream.version>2026.1207.71003</qits.eventstream.version>
+        <qits.eventstream.version>2026.1207.83810</qits.eventstream.version>
 
         <!-- The user-story framework (test scope). This repository's userflow catalogue is six IT
              classes on one profile — api/TokenValidationBootstrapIT plus service/…/stories/** — so
@@ -152,7 +152,7 @@
              that holds a docker socket embeds the same code this service runs (qits-623). A bump
              here must keep core's SpecFingerprintGoldenTest green: the spec types decide every
              stored spec_hash. -->
-        <qits.containers-driver.version>2026.1202.62202</qits.containers-driver.version>
+        <qits.containers-driver.version>2026.1207.85959</qits.containers-driver.version>
 
         <qits.maven.repository.url>https://registry.qits.wohlben.eu/artifacts/maven/maven</qits.maven.repository.url>
 
