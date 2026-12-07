@@ -75,8 +75,45 @@ class IdpPactTest {
               "issueToken")
           .header("Authorization", "{authorization}")
           .consumes("access_token", "expires_in");
+  // ---- qits-ingress-core's gate (qits-3260), made only with tls: wildcard ----------------------
+  // IngressIdpPactTest makes these rows with the library's own IdpCalls.
 
-  static final ConsumerPact PACT = ConsumerPact.of(CONSUMER, IDP, MINT, DISCOVERY, JWKS);
+  /** A caller's Basic client id and secret, relayed verbatim to {@code POST /idp/token}. */
+  static final GoldenInteraction GATE_GRANT =
+      GoldenInteraction.of(
+              Trigger.of("call", "call", "qits-ingress-core's gate (a Basic client id and secret)"),
+              "a service client with the system role",
+              "issueToken")
+          .header("Authorization", "{authorization}")
+          .consumes("access_token");
+
+  /** A {@code qits_tok_} value, asked about with this service's own client. */
+  static final GoldenInteraction GATE_INTROSPECT =
+      GoldenInteraction.of(
+              Trigger.of("call", "call", "qits-ingress-core's gate (a qits_tok_ value)"),
+              "a commissioned token",
+              "introspectToken")
+          .header("Authorization", "{authorization}")
+          .consumes("accessToken", "expiresIn");
+
+  /** idp's refusal of a deleted token: only the status is read. */
+  static final GoldenInteraction GATE_INTROSPECT_REFUSED =
+      GoldenInteraction.of(
+              Trigger.of("call", "call", "qits-ingress-core's gate (a deleted qits_tok_ value)"),
+              "a commissioned token that was deleted",
+              "introspectToken")
+          .header("Authorization", "{authorization}");
+
+  static final ConsumerPact PACT =
+      ConsumerPact.of(
+          CONSUMER,
+          IDP,
+          MINT,
+          DISCOVERY,
+          JWKS,
+          GATE_GRANT,
+          GATE_INTROSPECT,
+          GATE_INTROSPECT_REFUSED);
 
   private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -109,7 +146,7 @@ class IdpPactTest {
   @Test
   void everyInteractionCarriesBothReferences() {
     PACT.assertEveryInteractionCarriesBothReferences();
-    assertEquals(3, PACT.recorded().size(), "all three rows recorded: " + PACT.unrecorded());
+    assertEquals(6, PACT.recorded().size(), "all six rows recorded: " + PACT.unrecorded());
   }
 
   private static String get(String url) throws Exception {

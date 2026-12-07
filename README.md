@@ -451,6 +451,55 @@ removed.
 Everything is reversible before it happens: `dryRun` reports exactly what a real run would do, and
 a body that forgot the field **is** a dry run.
 
+## Direct ingress (qits-3260)
+
+`containers.qits.<domain>` is served by the private edge today. With `qits-ingress-core` the service
+takes its callers itself, so the edge can leave. Two switches, one release each:
+
+| `deployments.yml` | What happens |
+| --- | --- |
+| no `tls` key | Plain HTTP on 8080 behind the edge, no gate. |
+| `tls: wildcard` (now) | The deployer hands over the platform certificate. At run time the library turns on TLS on 443 (`certificate_reload: restart`), the gate on 8080 and 443, CORS, 421 for a TLS request to another name, and a 5 s shutdown delay. The edge still owns the name and proxies to 8080 with a bearer, which the gate accepts. |
+| `tls: wildcard` and `ingress: direct` | The cutover: qits-dns points the name at the service. Nothing changes inside it. |
+
+**The gate** accepts a `qits-platform` JWT, a `qits_tok_` (as a bearer or a Basic password,
+introspected at idp with this service's own idp client), `Basic oauth2:<JWT>` and a Basic client id
+and secret. The routes always see `Authorization: Bearer <JWT>`, so `@RolesAllowed` judges as
+before. Without a credential only `/containers/q/health/*` answers, and the paths below; anything else is
+401. If idp cannot be reached, the answer is 503. Inbound `X-Qits-*` headers are dropped unless the
+caller holds a `qits:system` JWT.
+
+**One anonymous path, no session path.** `/containers/tunnel/stream/*` is the tunnel's dial-back: it
+authenticates by its single-use nonce alone and never sent a credential, so it stays open. It is
+dormant while `qits.containers.proxy.enabled` is off. The control socket
+(`/containers/tunnel/{rowId}`) carries a `qits:system` JWT and keeps its `X-Qits-Tunnel-Secret`
+header, which the gate keeps for a `qits:system` caller.
+
+**The bootstrap's junk-bearer probe.** It still gets its 401, but now from the gate, so the probe no
+longer warms the oidc tenant's keys. The first real bearer fetches them.
+
+**What the native image resolves.** A native image reads `application.properties` (and
+`META-INF/microprofile-config.properties`) at ordinal 0; the JVM build at 250. A line there for one
+of the library's keys could hold in every test and not ship. `NativeConfigResolutionTest` resolves
+the configuration the way the native image does and fails on such a line.
+
+**Every caller, proven on 8080 and 443** (`ingress/IngressCallersTest`), in the credential form its
+code sends:
+
+| Caller | Credential | What the test does |
+| --- | --- | --- |
+| qits-workspaces-service, qits-projects-service, qits-orchestrator (`ContainersApi`, `GcContract`) | their client-credentials JWT (`qits:system`) | a workload read reaches the route (its 404) |
+| qits-bootstrap's seed (wire alias) | `qits:system` JWT; a junk bearer as its readiness probe | the JWT reaches the route; the junk bearer still gets the 401 the probe waits for |
+| An agent reading a workload | a `qits_tok_` (`qits:agent`) | reaches the route |
+| The tunnel's dial-back stream (`/containers/tunnel/stream/*`) | none, a single-use nonce | the route answers (404 for an unknown nonce), not the gate |
+| The deployer's probe | none | `/containers/q/health/ready`; everything else, the control socket included, is 401 |
+
+The gate's idp calls are in the idp pact, made by the library's own `IdpCalls` in
+`IngressIdpPactTest`.
+
+**Revert:** delete `tls: wildcard`, or set `QITS_INGRESS_TLS_ENABLED=false` with `qits deployments
+settings set` and deploy again.
+
 ## What is deliberately *not* here yet
 
 - **Retiring this service.** Its callers today are qits-workspaces' admin workspace and editor
