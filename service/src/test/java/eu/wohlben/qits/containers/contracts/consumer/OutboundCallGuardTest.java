@@ -45,8 +45,8 @@ import org.junit.jupiter.api.Test;
  *   <li>{@code proxy.ContainerTunnels} — the Vert.x {@code HttpClient} that proxies a request into a
  *       workload container over that container's own tunnel: generic proxying, not a qits API;
  *   <li>{@code eu.wohlben.qits.containers.client} — the published {@code ContainersClient}, the
- *       CALLERS' client of this service (test scope here); its rows live in qits-projects-service
- *       and qits-workspaces-service, verified by this provider;
+ *       CALLERS' client of this service (test scope here); its rows live in qits-projects-service,
+ *       verified by this provider;
  *   <li>the eventstream catch-up's reads of qits-events (pacted by qits-eventstream-javalib) and the
  *       OTLP telemetry export to qits-observability (an exporter, not a REST client).
  * </ul>
