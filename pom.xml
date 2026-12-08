@@ -30,7 +30,7 @@
          monorepo and no parent to inherit from. -->
     <groupId>eu.wohlben.qits</groupId>
     <artifactId>qits-containers</artifactId>
-    <version>2026.1208.134154</version>
+    <version>2026.1208.231334</version>
     <packaging>pom</packaging>
     <name>qits-containers</name>
 
