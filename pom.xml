@@ -102,7 +102,7 @@
              @Uncaused) that every row this service writes has to decide about — see ArchRulesTest —
              and its own datasource, persistence unit and Flyway lineage. Adding it later would be a
              flag day: a second store appears in the deployment spec and in every suite at once. -->
-        <qits.eventstream.version>2026.1209.151637</qits.eventstream.version>
+        <qits.eventstream.version>2026.1209.161650</qits.eventstream.version>
 
         <!-- The user-story framework (test scope). This repository's userflow catalogue is six IT
              classes on one profile — api/TokenValidationBootstrapIT plus service/…/stories/** — so
@@ -188,7 +188,7 @@
         <!-- qits-certificates-client (qits-3258): the public certificate held in memory, fetched
              from qits-certificates and served per handshake, so a new one needs no restart. Test
              scope: qits-certificates' golden masters, which its consumer pact is built from. -->
-        <qits.certificates-client.version>2026.1209.153142</qits.certificates-client.version>
+        <qits.certificates-client.version>2026.1209.163946</qits.certificates-client.version>
         <qits.certificates-golden-masters.version>2026.1207.165839</qits.certificates-golden-masters.version>
     </properties>
 
