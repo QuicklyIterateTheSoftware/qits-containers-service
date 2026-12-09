@@ -151,7 +151,7 @@
              that holds a docker socket embeds the same code this service runs (qits-623). A bump
              here must keep core's SpecFingerprintGoldenTest green: the spec types decide every
              stored spec_hash. -->
-        <qits.containers-driver.version>2026.1207.85959</qits.containers-driver.version>
+        <qits.containers-driver.version>2026.1209.173751</qits.containers-driver.version>
 
         <qits.maven.repository.url>https://registry.qits.wohlben.eu/artifacts/maven/maven</qits.maven.repository.url>
 
@@ -188,7 +188,7 @@
         <!-- qits-certificates-client (qits-3258): the public certificate held in memory, fetched
              from qits-certificates and served per handshake, so a new one needs no restart. Test
              scope: qits-certificates' golden masters, which its consumer pact is built from. -->
-        <qits.certificates-client.version>2026.1209.163946</qits.certificates-client.version>
+        <qits.certificates-client.version>2026.1209.172956</qits.certificates-client.version>
         <qits.certificates-golden-masters.version>2026.1207.165839</qits.certificates-golden-masters.version>
     </properties>
 
