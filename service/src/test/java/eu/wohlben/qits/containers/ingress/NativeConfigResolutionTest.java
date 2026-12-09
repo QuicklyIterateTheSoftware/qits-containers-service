@@ -89,6 +89,10 @@ class NativeConfigResolutionTest {
     assertNull(config.getRawValue("qits.ingress.session-paths"));
     assertNull(config.getRawValue("qits.ingress.docker-realm"));
     assertEquals("true", config.getRawValue("qits.auth.machine.required"));
+    // qits-3261: the resolver order lives in core's own file, and no library sets the key.
+    assertEquals(
+        "qits-dns,qits-edge-overlay,qits-edge-private",
+        config.getRawValue("qits.containers.private-edge.applications"));
     assertEquals(
         "https://idp.qits.wohlben.eu/idp",
         config.getValue("quarkus.oidc.auth-server-url", String.class));

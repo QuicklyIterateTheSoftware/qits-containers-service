@@ -49,7 +49,8 @@ import org.jboss.logging.Logger;
  *       dev box, an estate before qits-deployments created it) runs the container exactly as if the
  *       flag were off. A spec already on the network as its primary is not joined to it again.
  *   <li><b>Where is the edge on it?</b> {@link #applications} (qits-2304) lists the preference —
- *       {@code qits-edge-overlay} then {@code qits-edge-private} shipped — and this question is
+ *       {@code qits-dns}, {@code qits-edge-overlay}, then {@code qits-edge-private} shipped
+ *       (qits-3261) — and this question is
  *       asked of each in turn until one answers: {@code docker service ls -q --filter
  *       label=qits.platform.deployments.app-name=<application>} — qits-deployments' {@code
  *       DeploymentDriver.APP_NAME_LABEL}, spelled here because that jar is not on this classpath —
@@ -136,8 +137,8 @@ public class PrivateEdgeResolver {
   String application;
 
   /**
-   * The resolver preference, in order (qits-2304) — {@code qits-edge-overlay,qits-edge-private}
-   * shipped. {@link #applications} is the list actually walked: stripped, de-duplicated, and {@link
+   * The resolver preference, in order (qits-2304) — {@code
+   * qits-dns,qits-edge-overlay,qits-edge-private} shipped (qits-3261). {@link #applications} is the list actually walked: stripped, de-duplicated, and {@link
    * #application} alone when this names nothing, so a host still on the pre-qits-2304 shape keeps
    * exactly today's behaviour.
    */

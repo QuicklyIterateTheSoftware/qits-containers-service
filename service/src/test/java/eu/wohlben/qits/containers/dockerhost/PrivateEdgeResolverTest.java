@@ -464,9 +464,24 @@ class PrivateEdgeResolverTest {
           "--filter",
           "label=qits.platform.deployments.app-name=qits-edge-private");
 
-  /** The preference the shipped config carries since qits-2304: the overlay edge, then the tunnel. */
+  private static final List<String> DNS_LS =
+      List.of(
+          "docker",
+          "service",
+          "ls",
+          "-q",
+          "--filter",
+          "label=qits.platform.deployments.app-name=qits-dns");
+
+  /**
+   * The preference the shipped config carries since qits-3261: qits-dns, the overlay edge, then the
+   * tunnel. qits-dns has no service unless a test scripts one, so the qits-2304 tests below walk on
+   * to the two edges as they did before.
+   */
   private PrivateEdgeResolver preferring(PrivateEdgeResolver resolver) {
-    resolver.applications = Optional.of(List.of("qits-edge-overlay", "qits-edge-private"));
+    resolver.applications =
+        Optional.of(List.of("qits-dns", "qits-edge-overlay", "qits-edge-private"));
+    answerArgv(DNS_LS, 0, "");
     return resolver;
   }
 
@@ -570,6 +585,45 @@ class PrivateEdgeResolverTest {
         "the overlay edge's VIP, now that it exists, is what a container is expected to resolve"
             + " through first");
     assertTrue(staleness.stale(), "the container still holds the tunnel edge's VIP as its first");
+  }
+
+  // --- qits-3261: qits-dns goes ahead of both edges ----------------------------------------------
+
+  private static final String DNS_SERVICE_ID = "d1d1d1d1d1d1";
+
+  @Test
+  void aDnsServicePresentIsTheFirstResolverAndNoEdgeIsAsked() {
+    PrivateEdgeResolver resolver = preferring(resolver());
+    answerArgv(DNS_LS, 0, DNS_SERVICE_ID + "\n");
+    answerArgv(
+        List.of(
+            "docker",
+            "service",
+            "inspect",
+            "--format",
+            "{{json .Endpoint.VirtualIPs}}",
+            DNS_SERVICE_ID),
+        0,
+        "[{\"NetworkID\":\"" + NETWORK_ID + "\",\"Addr\":\"10.231.0.3/20\"}]\n");
+
+    ContainerSpec resolved = resolver.resolve(spec(), "qits-ws-1");
+
+    assertEquals(List.of("10.231.0.3", "192.168.1.1", "9.9.9.9"), resolved.dns());
+    assertTrue(asked(DNS_LS), calls.toString());
+    assertFalse(asked(OVERLAY_LS), "no edge is asked once qits-dns answered: " + calls);
+    assertFalse(asked(PRIVATE_EDGE_LS), calls.toString());
+  }
+
+  @Test
+  void aDnsLookupThatFailsNeverFallsThroughToAnEdge() {
+    PrivateEdgeResolver resolver = preferring(resolver());
+    answerArgv(DNS_LS, 1, "Error response from daemon: This node is not a swarm manager.\n");
+
+    ContainerSpec resolved = resolver.resolve(spec(), "qits-ws-1");
+
+    assertEquals(List.of(), resolved.dns());
+    assertFalse(asked(OVERLAY_LS), "a refused lookup stops the walk: " + calls);
+    assertFalse(asked(PRIVATE_EDGE_LS), calls.toString());
   }
 
   @Test
