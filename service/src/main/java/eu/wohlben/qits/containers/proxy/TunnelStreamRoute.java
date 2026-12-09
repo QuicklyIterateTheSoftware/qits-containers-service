@@ -97,32 +97,24 @@ public class TunnelStreamRoute {
    * binaryMessageHandler}: the latter aggregates and enforces a maximum message size, which a byte
    * stream has no business having.
    *
+   * <p><b>Bounded by bytes in flight, not by {@code writeQueueFull()} alone</b> (qits-3605). The
+   * websocket and the parked socket sit on different event loops, and a write from one loop waits
+   * as a task in the other's queue, where Netty's writability does not count it; behind a busy
+   * loop (TLS) the queued buffers would fill the heap. {@link BoundedPump} holds each direction to
+   * {@link BoundedPump#IN_FLIGHT} written and not yet sent.
+   *
    * <p>The bytes the caller wrote before the container dialled back are replayed first, in order.
    * They are collected by an interim handler at accept time rather than left to a paused socket,
    * because the request line can genuinely arrive before there is anywhere to put it — and losing it
    * presents as a request that is never answered rather than as anything that looks like a bug.
    */
-  private static void pipe(ServerWebSocket remote, ContainerTunnels.Parked parked) {
+  static void pipe(ServerWebSocket remote, ContainerTunnels.Parked parked) {
     NetSocket local = parked.socket();
     if (parked.early().length() > 0) {
       remote.writeBinaryMessage(parked.early());
     }
-    remote.handler(
-        buffer -> {
-          local.write(buffer);
-          if (local.writeQueueFull()) {
-            remote.pause();
-            local.drainHandler(v -> remote.resume());
-          }
-        });
-    local.handler(
-        buffer -> {
-          remote.writeBinaryMessage(buffer);
-          if (remote.writeQueueFull()) {
-            local.pause();
-            remote.drainHandler(v -> local.resume());
-          }
-        });
+    BoundedPump.start(remote, local, local::write);
+    BoundedPump.start(local, remote, remote::writeBinaryMessage);
     remote.endHandler(v -> local.close());
     local.endHandler(v -> remote.close());
     remote.exceptionHandler(t -> local.close());
