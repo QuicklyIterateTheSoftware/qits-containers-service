@@ -11,9 +11,13 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
+import java.util.regex.Pattern;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.jboss.logging.Logger;
 
 /**
@@ -53,6 +57,18 @@ import org.jboss.logging.Logger;
  * by a container this service is in the middle of starting, or by a build that has not finished —
  * is kept {@code too-young}. A buildx state volume has no age rule: its builder container existing
  * or not is a better answer than any clock, and it is the answer that is asked for.
+ *
+ * <p><b>An anonymous volume's grace is capped by {@code qits.containers.volume-gc.anonymous-grace}
+ * (default {@code PT6H})</b> (qits-3711). Every CI run leaves some behind, so a day's grace kept a
+ * day of them, and nothing names one or comes back for it once its container is gone. The caller's
+ * {@code minAge} still bounds it from above — a caller asking for less protection gets less — but an
+ * anonymous volume is never protected for longer than this setting, whatever {@code minAge} says.
+ * Managed volumes keep the caller's {@code minAge} as before.
+ *
+ * <p><b>The answer counts its outcomes by reason</b> ({@link Result#removedByReason()},
+ * {@link Result#keptByReason()}) next to the lists, and {@link Result#examined()} is how many
+ * dangling volumes the listing named — the number to hold against {@code docker volume ls -q -f
+ * dangling=true | wc -l} on the host.
  *
  * <p><b>The classification is qits-containers-driver's {@link VolumeClassifier}</b>, decided under this
  * service's {@link ContainerLabels#NS}: a volume another embedder labelled under its own namespace
@@ -100,33 +116,62 @@ public class VolumeGc {
 
   /** The whole run. In a dry run {@code removed} is what the same call without it would remove. */
   public record Result(
-      boolean dryRun, List<Outcome> removed, List<Outcome> kept, List<Failure> failed) {}
+      boolean dryRun,
+      int examined,
+      List<Outcome> removed,
+      List<Outcome> kept,
+      List<Failure> failed) {
+
+    /** How many were removed, per reason, in reason order. */
+    public Map<String, Integer> removedByReason() {
+      return byReason(removed);
+    }
+
+    /** How many were kept, per reason, in reason order. */
+    public Map<String, Integer> keptByReason() {
+      return byReason(kept);
+    }
+
+    private static Map<String, Integer> byReason(List<Outcome> outcomes) {
+      Map<String, Integer> counts = new TreeMap<>();
+      for (Outcome outcome : outcomes) {
+        counts.merge(outcome.reason(), 1, Integer::sum);
+      }
+      return Collections.unmodifiableMap(counts);
+    }
+  }
+
+  /** What docker names a volume it made for a container that named none. */
+  private static final Pattern ANONYMOUS_NAME = Pattern.compile("^[0-9a-f]{64}$");
 
   @Inject ContainersDriver driver;
   @Inject VolumeReconcile reconcile;
   @Inject Clock clock;
+
+  /** The longest an anonymous volume is protected by age — see the class javadoc. */
+  @ConfigProperty(name = "qits.containers.volume-gc.anonymous-grace", defaultValue = "PT6H")
+  Duration anonymousGrace;
 
   /**
    * One pass.
    *
    * @param dryRun decide and report, remove nothing
    * @param minAge how young a managed or anonymous volume is protected for; null or zero protects
-   *     none
+   *     none. An anonymous volume is protected for at most {@code anonymousGrace}.
    */
   public Result sweep(boolean dryRun, Duration minAge) {
     List<String> candidates = driver.listDanglingVolumes(ContainersTimeouts.VOLUME);
     if (candidates.isEmpty()) {
-      return new Result(dryRun, List.of(), List.of(), List.of());
+      return new Result(dryRun, 0, List.of(), List.of(), List.of());
     }
     // The rows, in one bracket, through the seam that owns the question. Never written to.
     Map<String, Boolean> claimed = new java.util.HashMap<>();
     for (VolumeReconcile.Claim claim : reconcile.claimsFor(candidates)) {
       claimed.put(claim.name(), claim.owner() != null);
     }
-    Instant youngest =
-        minAge == null || minAge.isZero() || minAge.isNegative()
-            ? null
-            : clock.instant().minus(minAge);
+    Instant now = clock.instant();
+    Instant youngest = youngest(now, minAge);
+    Instant youngestAnonymous = youngest(now, anonymousMinAge(minAge));
 
     List<Outcome> removed = new ArrayList<>();
     List<Outcome> kept = new ArrayList<>();
@@ -135,7 +180,7 @@ public class VolumeGc {
     for (String name : candidates) {
       String reason;
       try {
-        reason = classify(name, claimed.getOrDefault(name, false), youngest);
+        reason = classify(name, claimed.getOrDefault(name, false), youngest, youngestAnonymous);
       } catch (RuntimeException e) {
         // A docker that would not answer about ONE volume costs that volume and not the run.
         failed.add(new Failure(name, Details.brief(String.valueOf(e.getMessage()))));
@@ -156,10 +201,39 @@ public class VolumeGc {
         failed.add(new Failure(name, Details.brief(gone.detail())));
       }
     }
+    Result result =
+        new Result(
+            dryRun,
+            candidates.size(),
+            List.copyOf(removed),
+            List.copyOf(kept),
+            List.copyOf(failed));
     LOG.infof(
-        "Volume collection%s: %d candidates, removed %d, kept %d, failed %d",
-        dryRun ? " (dry run)" : "", candidates.size(), removed.size(), kept.size(), failed.size());
-    return new Result(dryRun, List.copyOf(removed), List.copyOf(kept), List.copyOf(failed));
+        "Volume collection%s: %d candidates, removed %d %s, kept %d %s, failed %d",
+        dryRun ? " (dry run)" : "",
+        candidates.size(),
+        removed.size(),
+        result.removedByReason(),
+        kept.size(),
+        result.keptByReason(),
+        failed.size());
+    return result;
+  }
+
+  /** The instant a volume must be made after to be kept by age; null protects none. */
+  private static Instant youngest(Instant now, Duration age) {
+    return age == null || age.isZero() || age.isNegative() ? null : now.minus(age);
+  }
+
+  /** The caller's {@code minAge}, capped by the anonymous grace. */
+  Duration anonymousMinAge(Duration minAge) {
+    if (minAge == null || minAge.isZero() || minAge.isNegative()) {
+      return minAge;
+    }
+    if (anonymousGrace == null || anonymousGrace.isNegative()) {
+      return minAge;
+    }
+    return minAge.compareTo(anonymousGrace) <= 0 ? minAge : anonymousGrace;
   }
 
   /** Whether a class is one of the three that may be removed. */
@@ -173,14 +247,22 @@ public class VolumeGc {
    * only for a buildx state name, and that listing throws rather than degrading: a builder that
    * could not be asked about is a builder whose cache is kept.
    */
-  private String classify(String name, boolean hasRow, Instant youngest) {
+  private String classify(
+      String name, boolean hasRow, Instant youngest, Instant youngestAnonymous) {
     Optional<VolumeDetail> detail = driver.inspectVolume(name, ContainersTimeouts.VOLUME);
+    // The anonymous grace reaches an anonymous volume only — never one this service labelled, which
+    // the classifier decides as managed whatever its name, and which keeps the caller's minAge.
+    boolean anonymous =
+        ANONYMOUS_NAME.matcher(name).matches()
+            && detail.isPresent()
+            && !ContainerLabels.MANAGED_VOLUME.equals(
+                detail.get().labels().get(ContainerLabels.MANAGED));
     return reason(
         VolumeClassifier.classify(
             name,
             detail,
             hasRow,
-            youngest,
+            anonymous ? youngestAnonymous : youngest,
             ContainerLabels.NS,
             n -> driver.listContainersUsingVolume(n, ContainersTimeouts.GC_LIST)));
   }

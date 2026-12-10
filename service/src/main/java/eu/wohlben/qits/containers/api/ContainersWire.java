@@ -238,9 +238,16 @@ public final class ContainersWire {
   /** One volume docker refused, or could not be asked about. */
   public record VolumeFailureDto(String name, String error) {}
 
-  /** The whole volume collection. */
+  /**
+   * The whole volume collection. {@code examined} is how many dangling volumes the host listed;
+   * {@code removedByReason} and {@code keptByReason} count the two lists by reason (qits-3711), so a
+   * summary needs neither list.
+   */
   public record VolumeGcResponse(
       boolean dryRun,
+      int examined,
+      Map<String, Integer> removedByReason,
+      Map<String, Integer> keptByReason,
       List<VolumeOutcomeDto> removed,
       List<VolumeOutcomeDto> kept,
       List<VolumeFailureDto> failed) {}

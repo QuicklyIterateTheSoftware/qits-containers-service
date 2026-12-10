@@ -130,6 +130,9 @@ public class GcResource {
         volumes.sweep(dryRun(body.dryRun()), duration(body.minAge(), "minAge"));
     return new VolumeGcResponse(
         result.dryRun(),
+        result.examined(),
+        result.removedByReason(),
+        result.keptByReason(),
         result.removed().stream().map(GcResource::volumeOutcome).toList(),
         result.kept().stream().map(GcResource::volumeOutcome).toList(),
         result.failed().stream()

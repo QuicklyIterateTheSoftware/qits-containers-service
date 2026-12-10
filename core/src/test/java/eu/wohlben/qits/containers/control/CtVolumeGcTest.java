@@ -203,6 +203,98 @@ public class CtVolumeGcTest extends CtTestSupport {
     assertEquals(MANAGED, result.failed().getFirst().name());
   }
 
+  // --- qits-3711: the anonymous grace, every candidate, and the counts by reason ---------------
+
+  @Test
+  public void anAnonymousVolumeOlderThanTheAnonymousGraceIsRemovedInsideALongerMinAge() {
+    // The orchestrator asks for PT24H. An anonymous volume eight hours old is past the six-hour
+    // anonymous grace, so it goes, while a managed one of the same age is still protected.
+    Instant eightHoursAgo = Instant.now().minus(Duration.ofHours(8));
+    driver.scriptDanglingVolumes(List.of(ANON, MANAGED));
+    driver.scriptVolumeDetail(ANON, Map.of("com.docker.volume.anonymous", ""), eightHoursAgo);
+    driver.scriptVolumeDetail(MANAGED, OURS, eightHoursAgo);
+
+    VolumeGc.Result result = gc.sweep(false, A_DAY);
+
+    assertEquals(Optional.of(VolumeGc.ANONYMOUS), reasonOf(result.removed(), ANON));
+    assertTrue(driver.calls().contains("removeVolume:" + ANON));
+    assertEquals(Optional.of(VolumeGc.TOO_YOUNG), reasonOf(result.kept(), MANAGED));
+    assertFalse(driver.calls().contains("removeVolume:" + MANAGED));
+  }
+
+  @Test
+  public void anAnonymousVolumeInsideTheAnonymousGraceIsKept() {
+    driver.scriptDanglingVolumes(List.of(ANON));
+    driver.scriptVolumeDetail(
+        ANON, Map.of("com.docker.volume.anonymous", ""), Instant.now().minus(Duration.ofHours(5)));
+
+    VolumeGc.Result result = gc.sweep(false, A_DAY);
+
+    assertEquals(Optional.of(VolumeGc.TOO_YOUNG), reasonOf(result.kept(), ANON));
+    assertFalse(driver.calls().contains("removeVolume:" + ANON));
+  }
+
+  @Test
+  public void aShorterMinAgeThanTheAnonymousGraceStillBoundsIt() {
+    assertEquals(Duration.ofHours(1), gc.anonymousMinAge(Duration.ofHours(1)));
+    assertEquals(Duration.ofHours(6), gc.anonymousMinAge(A_DAY));
+    assertEquals(null, gc.anonymousMinAge(null));
+    assertEquals(Duration.ZERO, gc.anonymousMinAge(Duration.ZERO));
+  }
+
+  @Test
+  public void anAnonymousNamedVolumeOfOursKeepsTheCallersMinAge() {
+    // A 64-hex name this service labelled is managed, not anonymous: the anonymous grace never
+    // reaches it.
+    driver.scriptDanglingVolumes(List.of(ANON));
+    driver.scriptVolumeDetail(ANON, OURS, Instant.now().minus(Duration.ofHours(8)));
+
+    VolumeGc.Result result = gc.sweep(false, A_DAY);
+
+    assertEquals(Optional.of(VolumeGc.TOO_YOUNG), reasonOf(result.kept(), ANON));
+    assertFalse(driver.calls().contains("removeVolume:" + ANON));
+  }
+
+  @Test
+  public void everyDanglingVolumeTheHostListsIsExamined() {
+    // The live host held 1,225 dangling volumes the day the collection saw 129. However many the
+    // listing names, every one is a candidate and is decided about.
+    List<String> names = new java.util.ArrayList<>();
+    for (int i = 0; i < 1225; i++) {
+      String name = String.format("%064x", i);
+      names.add(name);
+      driver.scriptVolumeDetail(name, Map.of("com.docker.volume.anonymous", ""), lastWeek());
+    }
+    driver.scriptDanglingVolumes(names);
+
+    VolumeGc.Result result = gc.sweep(true, A_DAY);
+
+    assertEquals(1225, result.examined());
+    assertEquals(1225, result.removed().size());
+    assertEquals(Map.of(VolumeGc.ANONYMOUS, 1225), result.removedByReason());
+  }
+
+  @Test
+  public void theAnswerCountsKeptAndRemovedByReason() {
+    String young = String.format("%064x", 1);
+    driver.scriptDanglingVolumes(
+        List.of(ANON, young, MANAGED, "some-composed-postgres-data", "named-seed"));
+    driver.scriptVolumeDetail(ANON, Map.of(), lastWeek());
+    driver.scriptVolumeDetail(young, Map.of(), Instant.now().minus(Duration.ofMinutes(5)));
+    driver.scriptVolumeDetail(MANAGED, OURS, lastWeek());
+    driver.scriptVolumeDetail("some-composed-postgres-data", Map.of(), lastWeek());
+    driver.scriptVolumeDetail("named-seed", Map.of(), lastWeek());
+
+    VolumeGc.Result result = gc.sweep(false, A_DAY);
+
+    assertEquals(5, result.examined());
+    assertEquals(
+        Map.of(VolumeGc.ANONYMOUS, 1, VolumeGc.MANAGED_NO_ROW, 1), result.removedByReason());
+    assertEquals(Map.of(VolumeGc.TOO_YOUNG, 1, VolumeGc.UNMANAGED, 2), result.keptByReason());
+    assertFalse(driver.calls().contains("removeVolume:named-seed"));
+    assertFalse(driver.calls().contains("removeVolume:some-composed-postgres-data"));
+  }
+
   @Test
   public void nothingDanglingIsAnEmptyAnswerAndNoFurtherCalls() {
     VolumeGc.Result result = gc.sweep(false, A_DAY);

@@ -962,6 +962,19 @@ components:
       properties:
         dryRun:
           type: boolean
+        examined:
+          type: integer
+          format: int32
+        removedByReason:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int32
+        keptByReason:
+          type: object
+          additionalProperties:
+            type: integer
+            format: int32
         removed:
           type: array
           items:

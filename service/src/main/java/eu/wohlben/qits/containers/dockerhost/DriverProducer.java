@@ -62,6 +62,7 @@ public class DriverProducer {
       String runtime, Supplier<String> socketGroup, String dockerConfigDir) {
     Path dir =
         dockerConfigDir == null || dockerConfigDir.isBlank() ? null : Path.of(dockerConfigDir);
-    return new DockerContainersDriver(runtime, ContainerLabels.NS, socketGroup, dir);
+    // The driver, with the dangling volume listing read whole — see HostDockerDriver (qits-3711).
+    return new HostDockerDriver(runtime, socketGroup, dir);
   }
 }
