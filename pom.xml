@@ -135,7 +135,7 @@
              builds it and client-contracts has to pin a released one: 2026.1010.134141, the
              latest, whose content is byte-identical to golden-masters/ at the time of pinning.
              A re-recording changes the jar's version, and this line moves with it. -->
-        <qits.containers-golden-masters.version>2026.1114.40637</qits.containers-golden-masters.version>
+        <qits.containers-golden-masters.version>2026.1210.152914</qits.containers-golden-masters.version>
 
         <!-- THE CONSUMER PACTS this provider verifies (qits-1149): each consumer publishes
              `pacts/<consumer>_qits-containers-service.json` as `<consumer>-pacts-qits-containers-service`,
@@ -151,7 +151,7 @@
              that holds a docker socket embeds the same code this service runs (qits-623). A bump
              here must keep core's SpecFingerprintGoldenTest green: the spec types decide every
              stored spec_hash. -->
-        <qits.containers-driver.version>2026.1209.173751</qits.containers-driver.version>
+        <qits.containers-driver.version>2026.1210.152124</qits.containers-driver.version>
 
         <qits.maven.repository.url>https://registry.qits.wohlben.eu/artifacts/maven/maven</qits.maven.repository.url>
 
