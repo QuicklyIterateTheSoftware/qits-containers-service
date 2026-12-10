@@ -1,0 +1,7 @@
+# The stories the release request runs, matching .config/qits/release.yml.
+TokenValidationBootstrapIT
+HostBootstrapIT
+WorkloadLifecycleIT
+OwnershipBoundaryIT
+WorkloadReapIT
+AccessRefusalIT
