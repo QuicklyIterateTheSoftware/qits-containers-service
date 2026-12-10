@@ -180,19 +180,12 @@ nothing** — `--dns` replaces the upstream rather than adding to it, so a VIP-o
 every public name REFUSED.
 
 **Which resolver's VIP goes first is `applications`, an ordered preference (qits-2304)** —
-`qits-dns,qits-edge-overlay,qits-edge-private` shipped. qits-dns, the platform's own resolver, goes
-first since qits-3261; without a qits-dns service the walk skips it. qits-edge-private is the
-WireGuard tunnel edge; it redeploys stop-first and leaves a 90-180s gap where a lookup falls through to an unroutable public
-answer. qits-edge-overlay is start-first on the same overlay and answers the same label-and-VIP
-question, so it replaces qits-edge-private as the first resolver the moment it exists, with no gap
-of its own. The walk tries each application in order: one with **no** swarm service at all is
-skipped (the ordinary state of qits-edge-overlay before it is deployed), but any other failure for
-an application — several services, no VIP of it on the overlay, the lookup itself refused — stops
-the walk with no resolver rather than falling through, so a passing docker hiccup never flips a
-container onto the fallback edge and back. `application` alone still names the tunnel edge's
-identity; `applications` empty falls back to it, the pre-qits-2304 shape.
-qits-bootstrap's `PrivateEdgeResolvers.APPLICATIONS` walks the same three; qits-deployments and
-the system runner's `PlatformDns` already name qits-dns alone. The four names are
+`qits-dns` alone shipped. The edges that were the fallback are retired (qits-3261). The walk tries
+each application in order: one with **no** swarm service at all is skipped, but any other failure
+for an application — several services, no VIP of it on the overlay, the lookup itself refused —
+stops the walk with no resolver rather than falling through. `application` is qits-dns too;
+`applications` empty falls back to it, the pre-qits-2304 shape. qits-deployments and the system
+runner's `PlatformDns` name qits-dns alone as well. The four names are
 `qits.containers.private-edge.{network,application,applications,resolv-conf}`.
 
 ### Who may call

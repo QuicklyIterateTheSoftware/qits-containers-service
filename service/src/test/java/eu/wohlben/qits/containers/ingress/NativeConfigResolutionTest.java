@@ -89,10 +89,10 @@ class NativeConfigResolutionTest {
     assertNull(config.getRawValue("qits.ingress.session-paths"));
     assertNull(config.getRawValue("qits.ingress.docker-realm"));
     assertEquals("true", config.getRawValue("qits.auth.machine.required"));
-    // qits-3261: the resolver order lives in core's own file, and no library sets the key.
-    assertEquals(
-        "qits-dns,qits-edge-overlay,qits-edge-private",
-        config.getRawValue("qits.containers.private-edge.applications"));
+    // qits-3261: the resolver order lives in core's own file, and no library sets the key. The
+    // edges are retired, so qits-dns is the only resolver, and the single fallback too.
+    assertEquals("qits-dns", config.getRawValue("qits.containers.private-edge.applications"));
+    assertEquals("qits-dns", config.getRawValue("qits.containers.private-edge.application"));
     assertEquals(
         "https://idp.qits.wohlben.eu/idp",
         config.getValue("quarkus.oidc.auth-server-url", String.class));

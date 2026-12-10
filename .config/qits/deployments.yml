@@ -16,16 +16,14 @@
 # again.
 application: qits-containers
 
-# THE EDGE ADDRESS ITS CALLERS DIAL (qits-1409, feature qits-1406). Every service reaches its peers
-# at https://<label>.qits.<domain>, so a deployable nobody can reach through the edge is one its
-# callers (qits-workspaces, qits-projects, qits-orchestrator) cannot reach at all once the wire
-# aliases go. `/containers` is the one segment this service serves — its API at /containers/api,
+# THE ADDRESS ITS CALLERS DIAL (qits-1409, feature qits-1406). Every service reaches its peers
+# at https://<label>.qits.<domain>, which qits-dns answers with this service's own address. `/containers` is the one segment this service serves — its API at /containers/api,
 # the tunnel at /containers/tunnel, health and the API document at /containers/q — and `host:` names
 # the label explicitly although it equals the derived one, because a client's default address
 # (qits.containers.url) is spelled with it and must not move if the derivation ever does.
 #
-# OPENS NOTHING ANONYMOUS. The edge's service-vhost gate demands a valid token before it forwards,
-# and behind it every resource and the control socket keep @RolesAllowed("qits:system") and the
+# OPENS NOTHING ANONYMOUS. The gate of qits-ingress-core demands a valid token, and behind it
+# every resource and the control socket keep @RolesAllowed("qits:system") and the
 # owner check; the tunnel's stream dial-back stays authenticated by its single-use nonce, and
 # /containers/q serves only health and the OpenAPI document, as on every other service.
 routes: /containers
@@ -65,8 +63,8 @@ host: containers
 # Ticket qits-879.
 resources: postgresql:db, postgresql:eventstream:qits_containers_eventstream, idp:client
 
-# PRIVATE (qits-1980, task qits-2135): served by qits-edge-private only, reached through the WireGuard
-# tunnel or the qits-private overlay; the public edge refuses containers. Its callers, projects,
+# PRIVATE (qits-1980, task qits-2135): reached through the WireGuard gateway or the qits-private
+# overlay. Its callers, projects,
 # workspaces and the orchestrator, are private already (the release-path window of 2026-11-15).
 # Its databases live on the private Postgres, qits-oci-postgresql-private: a private exposure
 # moves them there (qits-2175). Revert: delete this line, which moves the databases back to the
@@ -93,13 +91,11 @@ binds: /var/run/docker.sock:/var/run/docker.sock
 
 # Direct ingress, release A (qits-3260): the deployer hands the service the platform certificate
 # (QITS_TLS_CERT_FILE, QITS_TLS_KEY_FILE, QITS_SERVED_HOSTS), and qits-ingress-core turns on TLS on
-# 443 and the gate on 8080 and 443. The edge still owns the name and proxies to 8080 with a bearer,
-# which the gate accepts. The cutover is a later release with `ingress: direct`. Revert: delete these
-# two lines, or set QITS_INGRESS_TLS_ENABLED=false with `qits deployments settings set`.
+# 443 and the gate on 8080 and 443.
 tls: wildcard
 # DIRECT (qits-3289): callers reach this service directly, at its own address on the private
-# network, through the WireGuard gateway or from the overlay. The edges no longer serve the name.
-# Back to the edge: remove this line and release.
+# network, through the WireGuard gateway or from the overlay. The edges are retired (qits-3261), so
+# this is the only way the name is served; do not remove it.
 ingress: direct
 # certificate_reload: memory (qits-3258): the service starts from the deployer's files, then
 # qits-certificates-client fetches each new certificate from qits-certificates and serves it from the

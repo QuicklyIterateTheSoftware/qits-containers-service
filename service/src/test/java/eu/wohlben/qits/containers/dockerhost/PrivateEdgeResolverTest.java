@@ -474,9 +474,9 @@ class PrivateEdgeResolverTest {
           "label=qits.platform.deployments.app-name=qits-dns");
 
   /**
-   * The preference the shipped config carries since qits-3261: qits-dns, the overlay edge, then the
-   * tunnel. qits-dns has no service unless a test scripts one, so the qits-2304 tests below walk on
-   * to the two edges as they did before.
+   * A three-entry preference, to test the walk. The shipped config names qits-dns alone since
+   * qits-3261; the two edge names here are only test names. qits-dns has no service unless a test
+   * scripts one, so the tests below walk on to the next two.
    */
   private PrivateEdgeResolver preferring(PrivateEdgeResolver resolver) {
     resolver.applications =

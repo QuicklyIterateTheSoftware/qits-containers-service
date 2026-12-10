@@ -48,26 +48,19 @@ import org.jboss.logging.Logger;
  *       missing overlay into a workspace that cannot start at all. A host without the overlay (a
  *       dev box, an estate before qits-deployments created it) runs the container exactly as if the
  *       flag were off. A spec already on the network as its primary is not joined to it again.
- *   <li><b>Where is the edge on it?</b> {@link #applications} (qits-2304) lists the preference —
- *       {@code qits-dns}, {@code qits-edge-overlay}, then {@code qits-edge-private} shipped
- *       (qits-3261) — and this question is
+ *   <li><b>Where is the resolver on it?</b> {@link #applications} (qits-2304) lists the
+ *       preference — {@code qits-dns} alone shipped (qits-3261) — and this question is
  *       asked of each in turn until one answers: {@code docker service ls -q --filter
  *       label=qits.platform.deployments.app-name=<application>} — qits-deployments' {@code
  *       DeploymentDriver.APP_NAME_LABEL}, spelled here because that jar is not on this classpath —
  *       then {@code docker service inspect --format {{json .Endpoint.VirtualIPs}}} and the entry
  *       whose {@code NetworkID} is the overlay's id, its {@code /prefix} stripped. An application
- *       with <em>no</em> service at all is skipped in favour of the next preference — that is the
- *       ordinary state of {@code qits-edge-overlay} before qits-deployments ever deploys it, and
- *       falling through to {@code qits-edge-private} there is exactly qits-1991's shipped
- *       behaviour. Any other answer for an application — several services, no VIP of it on the
+ *       with <em>no</em> service at all is skipped in favour of the next preference. Any other answer for an application — several services, no VIP of it on the
  *       overlay, or the {@code service ls} itself refused — stops the walk with no resolver rather
  *       than trying the next preference: a passing docker hiccup must never flip a container onto
  *       the fallback edge only to flip it back at its next run. The {@code service} verbs are this
  *       class's and not the driver's: they read swarm state the driver's container vocabulary has
- *       no reason to know, and the answers are read-only. Why {@code qits-edge-overlay} is
- *       preferred at all: it is start-first, so unlike the WireGuard tunnel edge it never leaves a
- *       window where a container's lookup falls through to an unroutable public answer while the
- *       edge redeploys.
+ *       no reason to know, and the answers are read-only.
  *   <li><b>What comes after it?</b> The {@code # ExtServers: [...]} comment docker writes into this
  *       container's own {@code /etc/resolv.conf}, which is the upstream list docker's embedded
  *       resolver forwards to here and will forward to in a sibling — {@code host(x)} is the
@@ -132,13 +125,12 @@ public class PrivateEdgeResolver {
   @ConfigProperty(name = "qits.containers.private-edge.network")
   String network;
 
-  /** The application name of the private edge, as its swarm service's app-name label holds it. */
+  /** The resolver's application name, as its swarm service's app-name label holds it: qits-dns. */
   @ConfigProperty(name = "qits.containers.private-edge.application")
   String application;
 
   /**
-   * The resolver preference, in order (qits-2304) — {@code
-   * qits-dns,qits-edge-overlay,qits-edge-private} shipped (qits-3261). {@link #applications} is the list actually walked: stripped, de-duplicated, and {@link
+   * The resolver preference, in order (qits-2304) — {@code qits-dns} alone shipped (qits-3261). {@link #applications} is the list actually walked: stripped, de-duplicated, and {@link
    * #application} alone when this names nothing, so a host still on the pre-qits-2304 shape keeps
    * exactly today's behaviour.
    */
@@ -397,8 +389,7 @@ public class PrivateEdgeResolver {
   /**
    * The first preferred edge's address on the overlay (qits-2304): {@link #applications} walked in
    * order, the first one {@link #edgeVipOf} finds a VIP for. An application with no swarm service
-   * at all is skipped — {@code qits-edge-overlay} before it is ever deployed, so {@code
-   * qits-edge-private}'s VIP stands until then. <b>Any other failure stops the walk with no
+   * at all is skipped. <b>Any other failure stops the walk with no
    * resolver</b> rather than falling through to the next preference: a docker hiccup on the
    * preferred edge must not hand a live container the fallback's VIP only to hand it back at the
    * next run. Empty with a warning only once every preference was absent; a harder failure warns
